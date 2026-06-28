@@ -1,0 +1,4 @@
+requests>=2.31.0
+# Optional — only needed for AI answer synthesis. The tool falls back to an
+# extractive summary when this is not installed or no API key is set.
+anthropic>=0.40.0
