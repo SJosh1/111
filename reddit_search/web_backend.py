@@ -11,6 +11,7 @@ Requires ``ANTHROPIC_API_KEY`` and the ``anthropic`` package.
 
 from __future__ import annotations
 
+import os
 import re
 import logging
 
@@ -18,7 +19,8 @@ from .synthesis import Answer, Source
 
 log = logging.getLogger("reddit_search.web_backend")
 
-MODEL = "claude-opus-4-8"
+# Overridable so users can pick a cheaper model, e.g. claude-haiku-4-5.
+MODEL = os.environ.get("REDDIT_SYNTH_MODEL", "claude-opus-4-8")
 # Latest web-search tool variant for the Opus 4.6+ family (dynamic filtering).
 WEB_SEARCH_TOOL = {
     "type": "web_search_20260209",
@@ -31,8 +33,6 @@ _SUBREDDIT_RE = re.compile(r"reddit\.com/r/([A-Za-z0-9_]+)")
 
 
 def is_available() -> bool:
-    import os
-
     if not os.environ.get("ANTHROPIC_API_KEY"):
         return False
     try:

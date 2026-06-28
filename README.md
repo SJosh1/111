@@ -33,14 +33,25 @@ Sources
 ...
 ```
 
+## Free by default
+
+Out of the box the tool costs **nothing**: it uses Reddit's free public data
+and a built-in (non-AI) ranking that surfaces the top, most-relevant comments
+with their sources. No account, no API key, no per-query charge.
+
+A Claude API key is **optional** and only adds a written, paragraph-style
+summary (and an alternate search backend for Reddit-blocked networks). It is
+never required, and nothing is billed unless you set a key yourself. See
+[Cost](#cost).
+
 ## Install
 
 ```bash
 pip install -r requirements.txt
 ```
 
-`requests` is the only hard dependency. `anthropic` is optional — see
-*Answer synthesis* below.
+`requests` is the only hard dependency. `anthropic` is optional — install it
+only if you want AI-written summaries (see *Answer synthesis*).
 
 ## Usage
 
@@ -75,25 +86,46 @@ python redditsearch.py --json "best cities for remote work" > results.json
 
 The written answer is produced one of two ways:
 
-- **Claude (recommended).** Set `ANTHROPIC_API_KEY` and install `anthropic`.
-  The tool sends the ranked evidence to `claude-opus-4-8`, which writes a
-  concise answer with inline `[n]` citations, notes where opinions diverge,
-  and refuses to invent facts beyond the sources.
-- **Extractive fallback.** With no API key (or no `anthropic` package), the
-  tool skips the LLM and prints the highest-ranked relevant excerpts verbatim,
-  each with its source. No AI, still useful, zero cost.
+- **Extractive (default, free).** With no API key, the tool skips the LLM and
+  prints the highest-ranked relevant excerpts verbatim, each with its source
+  and upvote count. No AI, zero cost, still genuinely useful.
+- **Claude (optional, paid).** Set `ANTHROPIC_API_KEY` and install `anthropic`
+  to get a concise written answer with inline `[n]` citations that notes where
+  opinions diverge and won't invent facts beyond the sources.
 
 ```bash
+# Free — no key needed
+python redditsearch.py "should I learn rust or go first"
+
+# Opt into AI summaries (billed per query)
 export ANTHROPIC_API_KEY=sk-ant-...
 python redditsearch.py "should I learn rust or go first"
 ```
 
+## Cost
+
+| What you run | Needs a key? | Cost |
+|--------------|--------------|------|
+| `--backend direct` (the default), extractive output | No | **Free** |
+| `--backend direct` with `ANTHROPIC_API_KEY` set (AI summary) | Yes | ~$0.02–0.05 / query |
+| `--backend web` (Claude reads Reddit for you) | Yes | ~$0.05–0.10 / query |
+
+Notes:
+- The Anthropic API is pay-as-you-go and **separate from** a Claude.ai
+  Pro/Max subscription — a subscription does not cover API usage.
+- Nothing is billed unless *you* set `ANTHROPIC_API_KEY`. The default
+  `direct` backend never calls a paid service.
+- To make the AI summary ~5× cheaper, use a smaller model:
+  `export REDDIT_SYNTH_MODEL=claude-haiku-4-5`.
+
 ## Reddit access (backends)
 
-The tool can reach Reddit two ways, chosen with `--backend`:
+The tool can reach Reddit two ways, chosen with `--backend` (default
+`direct`):
 
-- **`direct`** — scrape Reddit's API yourself. Uses the **public `.json`
-  endpoints** by default (no signup). For higher, more reliable rate limits,
+- **`direct`** (default, free) — scrape Reddit's API yourself. Uses the
+  **public `.json` endpoints** by default (no signup). For higher, more
+  reliable rate limits,
   create a Reddit "script" app at <https://www.reddit.com/prefs/apps> and
   export credentials; the client switches to the official OAuth API
   automatically:
@@ -110,8 +142,8 @@ The tool can reach Reddit two ways, chosen with `--backend`:
   answer. Needs `ANTHROPIC_API_KEY` and the `anthropic` package. This is the
   path that works on networks that block Reddit but allow `api.anthropic.com`.
 
-- **`auto`** (default) — try `direct` first; if Reddit is unreachable and the
-  web backend is configured, fall back to it transparently.
+- **`auto`** — try `direct` first; only if Reddit is unreachable *and* a
+  Claude key is set, fall back to the (paid) web backend.
 
 ```bash
 # Force the web backend (works even where reddit.com is firewalled)

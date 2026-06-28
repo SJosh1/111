@@ -13,7 +13,8 @@ from dataclasses import dataclass
 
 log = logging.getLogger("reddit_search.synthesis")
 
-MODEL = "claude-opus-4-8"
+# Overridable so users can pick a cheaper model, e.g. claude-haiku-4-5.
+MODEL = os.environ.get("REDDIT_SYNTH_MODEL", "claude-opus-4-8")
 
 
 @dataclass

@@ -23,11 +23,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--sources", type=int, default=14, help="Max evidence excerpts to cite (default 14)")
     p.add_argument(
         "--backend",
-        choices=["auto", "direct", "web"],
-        default="auto",
-        help="How to reach Reddit: 'direct' scrapes Reddit's API; 'web' uses "
-        "Claude's Reddit-restricted web search (needs ANTHROPIC_API_KEY); "
-        "'auto' tries direct then falls back to web (default)",
+        choices=["direct", "web", "auto"],
+        default="direct",
+        help="How to reach Reddit. 'direct' (default) scrapes Reddit's API and "
+        "is completely free. 'web' uses Claude's Reddit-restricted web search "
+        "(needs ANTHROPIC_API_KEY, costs a few cents/query). 'auto' tries "
+        "direct then falls back to web only if a key is set.",
     )
     p.add_argument("--no-synth", action="store_true", help="Skip answer synthesis; just list ranked sources")
     p.add_argument("--json", action="store_true", help="Emit machine-readable JSON instead of formatted text")

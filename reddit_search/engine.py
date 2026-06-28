@@ -28,11 +28,12 @@ class OpinionSearchEngine:
 
     The ``backend`` selects how Reddit is reached:
 
-    - ``"auto"`` (default): scrape Reddit directly; if Reddit is unreachable
-      (e.g. an egress-restricted network) and the Claude web backend is
-      available, transparently fall back to it.
-    - ``"direct"``: only scrape Reddit's API.
+    - ``"direct"`` (default): only scrape Reddit's API. Completely free — no
+      API key, no per-query cost.
     - ``"web"``: skip scraping and use Claude's Reddit-restricted web search.
+      Requires an ANTHROPIC_API_KEY and incurs per-query API cost.
+    - ``"auto"``: scrape Reddit directly; only if Reddit is unreachable *and* a
+      Claude key is configured, fall back to the (paid) web backend.
     """
 
     def __init__(
@@ -42,7 +43,7 @@ class OpinionSearchEngine:
         max_posts: int = 8,
         comments_per_post: int = 25,
         max_sources: int = 14,
-        backend: str = "auto",
+        backend: str = "direct",
     ) -> None:
         self.client = client or RedditClient()
         self.max_subreddits = max_subreddits
