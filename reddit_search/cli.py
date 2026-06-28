@@ -21,6 +21,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--posts", type=int, default=8, help="Max threads to scrape (default 8)")
     p.add_argument("--comments", type=int, default=25, help="Comments fetched per thread (default 25)")
     p.add_argument("--sources", type=int, default=14, help="Max evidence excerpts to cite (default 14)")
+    p.add_argument(
+        "--backend",
+        choices=["auto", "direct", "web"],
+        default="auto",
+        help="How to reach Reddit: 'direct' scrapes Reddit's API; 'web' uses "
+        "Claude's Reddit-restricted web search (needs ANTHROPIC_API_KEY); "
+        "'auto' tries direct then falls back to web (default)",
+    )
     p.add_argument("--no-synth", action="store_true", help="Skip answer synthesis; just list ranked sources")
     p.add_argument("--json", action="store_true", help="Emit machine-readable JSON instead of formatted text")
     p.add_argument("-v", "--verbose", action="store_true", help="Show progress logging on stderr")
@@ -43,6 +51,7 @@ def main(argv: list[str] | None = None) -> int:
         max_posts=args.posts,
         comments_per_post=args.comments,
         max_sources=args.sources,
+        backend=args.backend,
     )
 
     try:
@@ -74,6 +83,8 @@ def _print_human(result: SearchResult) -> None:
     if result.subreddits:
         names = ", ".join(f"r/{s.name}" for s in result.subreddits)
         print(f"{dim}Searched:{reset} {names}\n")
+    elif result.backend == "web":
+        print(f"{dim}Searched Reddit via Claude web search.{reset}\n")
     else:
         print(f"{dim}No relevant subreddits found; used a Reddit-wide search.{reset}\n")
 
@@ -87,7 +98,11 @@ def _print_human(result: SearchResult) -> None:
             print(f"{bold}Sources{reset}")
             print("-" * 60)
             for s in result.answer.sources:
-                print(f"[{s.index}] r/{s.subreddit} · {s.score:+d} pts · {s.kind}")
+                loc = f"r/{s.subreddit}" if s.subreddit else "reddit"
+                meta = f" · {s.score:+d} pts" if s.kind != "web" else ""
+                print(f"[{s.index}] {loc}{meta} · {s.kind}")
+                if s.kind == "web" and s.title:
+                    print(f"    {s.title}")
                 print(f"    {s.url}")
     else:
         # --no-synth: list ranked threads directly.
@@ -106,6 +121,7 @@ def _print_human(result: SearchResult) -> None:
 def _to_dict(result: SearchResult) -> dict:
     return {
         "query": result.query,
+        "backend": result.backend,
         "subreddits": [
             {"name": s.name, "subscribers": s.subscribers, "url": s.url}
             for s in result.subreddits

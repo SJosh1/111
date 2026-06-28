@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from .reddit_client import RedditClient
 from .models import Subreddit, Post
 from .text_utils import keywords
-from . import discovery, ranking
+from . import discovery, ranking, web_backend
 from .synthesis import synthesize, Source, Answer
 
 log = logging.getLogger("reddit_search.engine")
@@ -20,10 +20,20 @@ class SearchResult:
     subreddits: list[Subreddit] = field(default_factory=list)
     posts: list[Post] = field(default_factory=list)   # ranked, with comments
     answer: Answer | None = None
+    backend: str = "direct"   # which path produced the result: direct | web
 
 
 class OpinionSearchEngine:
-    """Runs the full discover → search → scrape → rank → synthesize pipeline."""
+    """Runs the full discover → search → scrape → rank → synthesize pipeline.
+
+    The ``backend`` selects how Reddit is reached:
+
+    - ``"auto"`` (default): scrape Reddit directly; if Reddit is unreachable
+      (e.g. an egress-restricted network) and the Claude web backend is
+      available, transparently fall back to it.
+    - ``"direct"``: only scrape Reddit's API.
+    - ``"web"``: skip scraping and use Claude's Reddit-restricted web search.
+    """
 
     def __init__(
         self,
@@ -32,16 +42,41 @@ class OpinionSearchEngine:
         max_posts: int = 8,
         comments_per_post: int = 25,
         max_sources: int = 14,
+        backend: str = "auto",
     ) -> None:
         self.client = client or RedditClient()
         self.max_subreddits = max_subreddits
         self.max_posts = max_posts
         self.comments_per_post = comments_per_post
         self.max_sources = max_sources
+        self.backend = backend
 
     def search(self, query: str, synthesize_answer: bool = True) -> SearchResult:
+        # Web-only backend: skip direct scraping entirely.
+        if self.backend == "web":
+            return self._search_web(query)
+
+        result = self._search_direct(query, synthesize_answer)
+
+        # Auto fallback: direct scraping found nothing (Reddit unreachable or
+        # no matches) — try the Claude web backend if it's configured.
+        if (
+            self.backend == "auto"
+            and not result.posts
+            and synthesize_answer
+            and web_backend.is_available()
+        ):
+            log.info("Direct Reddit access yielded nothing; trying Claude web backend.")
+            web_result = self._search_web(query)
+            if web_result.answer and web_result.answer.sources:
+                return web_result
+
+        return result
+
+    # --------------------------------------------------------------- direct
+    def _search_direct(self, query: str, synthesize_answer: bool) -> SearchResult:
         kw = set(keywords(query))
-        result = SearchResult(query=query)
+        result = SearchResult(query=query, backend="direct")
 
         # 1. Discover the relevant communities.
         result.subreddits = discovery.find_subreddits(
@@ -69,6 +104,24 @@ class OpinionSearchEngine:
         sources = self._build_sources(posts)
         if synthesize_answer:
             result.answer = synthesize(query, sources)
+        return result
+
+    # ------------------------------------------------------------------ web
+    def _search_web(self, query: str) -> SearchResult:
+        result = SearchResult(query=query, backend="web")
+        if not web_backend.is_available():
+            from .synthesis import Answer as _A
+
+            result.answer = _A(
+                text=(
+                    "The Claude web backend needs ANTHROPIC_API_KEY set and the "
+                    "`anthropic` package installed."
+                ),
+                sources=[],
+                engine="extractive",
+            )
+            return result
+        result.answer = web_backend.answer_via_web(query, max_sources=self.max_sources)
         return result
 
     # ------------------------------------------------------------------ helpers

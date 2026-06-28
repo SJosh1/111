@@ -66,6 +66,7 @@ python redditsearch.py --json "best cities for remote work" > results.json
 | `--posts N` | 8 | Max threads to scrape |
 | `--comments N` | 25 | Comments fetched per thread |
 | `--sources N` | 14 | Max evidence excerpts to cite |
+| `--backend MODE` | `auto` | `direct` / `web` / `auto` — how to reach Reddit (see below) |
 | `--no-synth` | off | Skip the written answer; list ranked threads |
 | `--json` | off | Emit JSON instead of formatted text |
 | `-v, --verbose` | off | Show progress logging on stderr |
@@ -87,26 +88,43 @@ export ANTHROPIC_API_KEY=sk-ant-...
 python redditsearch.py "should I learn rust or go first"
 ```
 
-## Reddit access
+## Reddit access (backends)
 
-By default the tool uses Reddit's **public `.json` endpoints** — no signup
-required. For higher, more reliable rate limits, create a Reddit "script" app
-at <https://www.reddit.com/prefs/apps> and export credentials; the tool will
-automatically switch to the official OAuth API:
+The tool can reach Reddit two ways, chosen with `--backend`:
+
+- **`direct`** — scrape Reddit's API yourself. Uses the **public `.json`
+  endpoints** by default (no signup). For higher, more reliable rate limits,
+  create a Reddit "script" app at <https://www.reddit.com/prefs/apps> and
+  export credentials; the client switches to the official OAuth API
+  automatically:
+
+  ```bash
+  export REDDIT_CLIENT_ID=your_client_id
+  export REDDIT_CLIENT_SECRET=your_client_secret
+  export REDDIT_USER_AGENT="reddit-opinion-search/0.1 by u/yourname"  # optional
+  ```
+
+- **`web`** — don't scrape Reddit at all; instead use the Anthropic API's
+  **server-side web search** (which runs on Anthropic's infrastructure),
+  restricted to `reddit.com`, to find and read threads and write a sourced
+  answer. Needs `ANTHROPIC_API_KEY` and the `anthropic` package. This is the
+  path that works on networks that block Reddit but allow `api.anthropic.com`.
+
+- **`auto`** (default) — try `direct` first; if Reddit is unreachable and the
+  web backend is configured, fall back to it transparently.
 
 ```bash
-export REDDIT_CLIENT_ID=your_client_id
-export REDDIT_CLIENT_SECRET=your_client_secret
-# Optional: identify your traffic politely
-export REDDIT_USER_AGENT="reddit-opinion-search/0.1 by u/yourname"
+# Force the web backend (works even where reddit.com is firewalled)
+export ANTHROPIC_API_KEY=sk-ant-...
+python redditsearch.py --backend web "when should I shampoo my hair"
 ```
 
-> **Note on this remote sandbox:** the Claude Code web environment's network
-> policy only allows a fixed allowlist (Anthropic + package registries), so
-> `reddit.com` is blocked here and the tool can't fetch live results *inside
-> the sandbox*. Run it on your own machine (or in an environment whose network
-> policy permits `reddit.com`) and it works end to end. The parsing, ranking
-> and synthesis pipeline is covered by offline tests (`tests/`).
+> **Running in a network that blocks Reddit** (e.g. the Claude Code web
+> sandbox, whose egress allowlist permits Anthropic + package registries but
+> not `reddit.com`): use `--backend web` with an `ANTHROPIC_API_KEY` and it
+> works end to end. With `--backend direct` on such a network it degrades
+> gracefully (warns, returns no results). The parsing, ranking and synthesis
+> logic is covered by offline tests (`tests/`).
 
 ## How it works
 
@@ -150,12 +168,14 @@ reddit_search/
   discovery.py       # find subreddits, search threads, scrape comments
   ranking.py         # blend relevance + community score
   text_utils.py      # keyword extraction + relevance (no heavy NLP deps)
-  synthesis.py       # Claude answer + extractive fallback
+  synthesis.py       # Claude answer + extractive fallback (direct backend)
+  web_backend.py     # Claude Reddit-restricted web search (web backend)
   engine.py          # orchestrates the whole pipeline
   cli.py             # argparse front-end + output formatting
   models.py          # Subreddit / Post / Comment dataclasses
 tests/
-  test_pipeline.py   # offline tests over realistic Reddit-shaped JSON
+  test_pipeline.py     # offline tests over realistic Reddit-shaped JSON
+  test_web_backend.py  # web-search parsing + auto-fallback tests
 redditsearch.py      # convenience entry point
 ```
 
