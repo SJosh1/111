@@ -37,7 +37,18 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const result = await tagItem(saved.base64, saved.mediaType);
+  // tagItem returns {ok:false} for bad JSON/validation; wrap it so a thrown
+  // error (missing key, network, API failure) also degrades to "save flagged"
+  // instead of 500-ing and orphaning the uploaded image.
+  let result;
+  try {
+    result = await tagItem(saved.base64, saved.mediaType);
+  } catch (e) {
+    result = {
+      ok: false as const,
+      error: e instanceof Error ? e.message : "AI tagging failed",
+    };
+  }
 
   const created = await prisma.item.create({
     data: result.ok

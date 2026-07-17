@@ -1,230 +1,125 @@
-# Reddit Opinion Search
+# Drobe — wardrobe scanner for business professionals
 
-A search engine that answers your questions using **real people's opinions on
-Reddit** instead of SEO blog spam. Ask something in plain English and it will:
+Drobe is a mobile-first web app. You photograph the clothes you own, an AI
+vision call tags each item with attributes and a formality score, and Drobe
+assembles work-appropriate outfits from your actual wardrobe.
 
-1. **Discover** the subreddits most relevant to your question,
-2. **Search** threads inside them (and across Reddit),
-3. **Scrape** the top posts and comments,
-4. **Rank** everything by relevance + community upvotes, and
-5. **Answer** you with a concise, **sourced** summary you can click through.
+- **Scan** clothes with your phone camera → AI tags category, colors, pattern,
+  fabric, formality (1–10), and seasons.
+- **Organize** everything in a filterable wardrobe grid; fix any tag by hand.
+- **Dress** for an occasion — type where you're headed (or tap a quick chip)
+  and get up to 3 sensible outfits with a one-line rationale each.
 
-```
-$ python redditsearch.py "when should I shampoo my hair"
-
-Query: when should I shampoo my hair
-Searched: r/Hair, r/HaircareScience, r/curlyhair
-
-Answer (via claude)
-------------------------------------------------------------
-Most Redditors say there's no universal schedule — it depends on your hair
-type and scalp [1][4]. Common guidance:
-- Oily / fine hair: every 1-2 days [2]
-- Normal hair: every 2-3 days is the most repeated advice [1][3]
-- Curly / coily / dry hair: once a week or less; many "co-wash" instead [4][5]
-Washing daily is widely discouraged as it strips natural oils [1][2].
-
-Sources
-------------------------------------------------------------
-[1] r/Hair · +1500 pts · post
-    https://www.reddit.com/r/Hair/comments/...
-[2] r/HaircareScience · +420 pts · comment
-    https://www.reddit.com/r/HaircareScience/comments/...
-...
-```
-
-## Free by default
-
-Out of the box the tool costs **nothing**: it uses Reddit's free public data
-and a built-in (non-AI) ranking that surfaces the top, most-relevant comments
-with their sources. No account, no API key, no per-query charge.
-
-A Claude API key is **optional** and only adds a written, paragraph-style
-summary (and an alternate search backend for Reddit-blocked networks). It is
-never required, and nothing is billed unless you set a key yourself. See
-[Cost](#cost).
-
-## Install
+## Quick start
 
 ```bash
-pip install -r requirements.txt
+npm install                       # install dependencies (also generates Prisma client)
+cp .env.example .env              # then edit .env and paste your real key
+npx prisma migrate dev            # create the SQLite database (dev.db)
+npm run dev                       # start on http://localhost:3000
 ```
 
-`requests` is the only hard dependency. `anthropic` is optional — install it
-only if you want AI-written summaries (see *Answer synthesis*).
+Put a real Anthropic API key in `.env`:
 
-## Usage
-
-```bash
-# Simplest form
-python redditsearch.py "best budget mechanical keyboard"
-
-# Or as a module
-python -m reddit_search "is the steam deck worth it in 2026"
-
-# Just list ranked threads + comments, skip the written answer
-python redditsearch.py --no-synth "how to fix a leaky faucet"
-
-# Machine-readable output for piping into other tools
-python redditsearch.py --json "best cities for remote work" > results.json
+```
+ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-### Options
+Open `http://localhost:3000` on a phone-sized browser window (390px works
+well). Scan a few items on **/add**, then generate outfits on **/outfit**.
 
-| Flag | Default | Meaning |
-|------|---------|---------|
-| `--subreddits N` | 6 | Max relevant subreddits to search |
-| `--posts N` | 8 | Max threads to scrape |
-| `--comments N` | 25 | Comments fetched per thread |
-| `--sources N` | 14 | Max evidence excerpts to cite |
-| `--backend MODE` | `auto` | `direct` / `web` / `auto` — how to reach Reddit (see below) |
-| `--no-synth` | off | Skip the written answer; list ranked threads |
-| `--json` | off | Emit JSON instead of formatted text |
-| `-v, --verbose` | off | Show progress logging on stderr |
+> Without a key the UI still runs: uploads are saved but flagged "needs tag"
+> for manual tagging, and the outfit engine falls back to a keyword-based
+> formality map. A real key is required for automatic AI tagging.
 
-## Answer synthesis
+## Scripts
 
-The written answer is produced one of two ways:
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the dev server |
+| `npm run build` | Generate the Prisma client and build for production |
+| `npm run start` | Serve the production build |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint (`next lint`) |
 
-- **Extractive (default, free).** With no API key, the tool skips the LLM and
-  prints the highest-ranked relevant excerpts verbatim, each with its source
-  and upvote count. No AI, zero cost, still genuinely useful.
-- **Claude (optional, paid).** Set `ANTHROPIC_API_KEY` and install `anthropic`
-  to get a concise written answer with inline `[n]` citations that notes where
-  opinions diverge and won't invent facts beyond the sources.
+## Tech stack
 
-```bash
-# Free — no key needed
-python redditsearch.py "should I learn rust or go first"
-
-# Opt into AI summaries (billed per query)
-export ANTHROPIC_API_KEY=sk-ant-...
-python redditsearch.py "should I learn rust or go first"
-```
-
-## Cost
-
-| What you run | Needs a key? | Cost |
-|--------------|--------------|------|
-| `--backend direct` (the default), extractive output | No | **Free** |
-| `--backend direct` with `ANTHROPIC_API_KEY` set (AI summary) | Yes | ~$0.02–0.05 / query |
-| `--backend web` (Claude reads Reddit for you) | Yes | ~$0.05–0.10 / query |
-
-Notes:
-- The Anthropic API is pay-as-you-go and **separate from** a Claude.ai
-  Pro/Max subscription — a subscription does not cover API usage.
-- Nothing is billed unless *you* set `ANTHROPIC_API_KEY`. The default
-  `direct` backend never calls a paid service.
-- To make the AI summary ~5× cheaper, use a smaller model:
-  `export REDDIT_SYNTH_MODEL=claude-haiku-4-5`.
-
-## Reddit access (backends)
-
-The tool can reach Reddit two ways, chosen with `--backend` (default
-`direct`):
-
-- **`direct`** (default, free) — scrape Reddit's API yourself. Uses the
-  **public `.json` endpoints** by default (no signup). For higher, more
-  reliable rate limits,
-  create a Reddit "script" app at <https://www.reddit.com/prefs/apps> and
-  export credentials; the client switches to the official OAuth API
-  automatically:
-
-  ```bash
-  export REDDIT_CLIENT_ID=your_client_id
-  export REDDIT_CLIENT_SECRET=your_client_secret
-  export REDDIT_USER_AGENT="reddit-opinion-search/0.1 by u/yourname"  # optional
-  ```
-
-- **`web`** — don't scrape Reddit at all; instead use the Anthropic API's
-  **server-side web search** (which runs on Anthropic's infrastructure),
-  restricted to `reddit.com`, to find and read threads and write a sourced
-  answer. Needs `ANTHROPIC_API_KEY` and the `anthropic` package. This is the
-  path that works on networks that block Reddit but allow `api.anthropic.com`.
-
-- **`auto`** — try `direct` first; only if Reddit is unreachable *and* a
-  Claude key is set, fall back to the (paid) web backend.
-
-```bash
-# Force the web backend (works even where reddit.com is firewalled)
-export ANTHROPIC_API_KEY=sk-ant-...
-python redditsearch.py --backend web "when should I shampoo my hair"
-```
-
-> **Running in a network that blocks Reddit** (e.g. the Claude Code web
-> sandbox, whose egress allowlist permits Anthropic + package registries but
-> not `reddit.com`): use `--backend web` with an `ANTHROPIC_API_KEY` and it
-> works end to end. With `--backend direct` on such a network it degrades
-> gracefully (warns, returns no results). The parsing, ranking and synthesis
-> logic is covered by offline tests (`tests/`).
+- **Next.js (App Router) + TypeScript + Tailwind CSS**
+- **Prisma + SQLite** (`file:./dev.db`) — no auth, single user, local only
+- **Anthropic TypeScript SDK** (`@anthropic-ai/sdk`), called only from server
+  routes; the key never reaches the client
+- Model: **`claude-sonnet-4-6`** for all AI calls (centralized in
+  `src/lib/anthropic.ts` as the `MODEL` constant)
+- **sharp** for image resizing, **zod** for validating AI JSON output
 
 ## How it works
 
-```
-query
-  │
-  ▼
-find_subreddits ──▶ /subreddits/search        (which communities discuss this?)
-  │
-  ▼
-search_posts ─────▶ /search + /r/<sub>/search (threads, Reddit-wide + targeted)
-  │
-  ▼
-rank_posts ───────  relevance × upvotes × discussion volume
-  │
-  ▼
-fetch_comments ───▶ /r/<sub>/comments/<id>    (top comments per thread)
-  │
-  ▼
-rank_comments ────  upvotes (the crowd's verdict) + relevance nudge
-  │
-  ▼
-synthesize ───────▶ Claude (or extractive)    sourced answer with [n] citations
-```
+### Scanning an item (`/add`)
+1. Camera/file capture via `<input type="file" accept="image/*" capture="environment">`.
+2. On upload the server saves the original to `/public/uploads/<uuid>.jpg`,
+   downscales a copy to max 1024px on the long edge (sharp), and sends that
+   copy to Claude with a fixed menswear-tagging system prompt.
+3. The JSON response is validated with zod. On invalid JSON it retries once
+   with the error appended; on a second failure (or any API/config error) the
+   item is saved **flagged for manual tagging** rather than lost.
+4. You review the tags inline and save. Every field is editable, and editing
+   clears the "needs tag" flag.
 
-### Ranking, briefly
+### Building outfits (`/outfit`)
+A deterministic engine with a thin AI layer on top:
 
-- **Relevance** is keyword overlap between your query and the post/comment text
-  (stopword-stripped) — a light, dependency-free proxy for "is this on topic".
-- **Community signal** is the up/down vote score, log-scaled so one viral
-  thread can't dominate purely on volume.
-- Posts also get credit for discussion volume and upvote ratio; comments are
-  scored mostly on upvotes (the crowd's verdict) with a relevance boost and a
-  penalty for one-liners.
+1. **Occasion → target formality.** A small Claude call returns
+   `{ target_formality, reason }`; on any failure it falls back to a keyword
+   map (interview/client → 8, office day → 7, casual Friday → 5).
+2. **Assembly.** An outfit is 1 top + 1 bottom + 1 shoes, plus an optional
+   layer (blazer/sweater/outerwear) and optional belt/tie. Every base item is
+   within ±1 of the target; layers get one extra step of headroom (up to +2)
+   so a formal blazer can elevate a smart-casual base.
+3. **Hard rules** enforced on every candidate: belt color matches shoe color;
+   at most one patterned piece; no double denim; brown shoes never with a
+   black suit / black trousers; a jacket and trousers are never the black +
+   navy pair.
+4. Up to **3 distinct outfits** are chosen greedily to minimize item reuse,
+   each with a generated one-line rationale. If the wardrobe can't reach the
+   target, Drobe says exactly what's missing (e.g. *"no shoes above formality
+   6 — you need leather dress shoes"*).
 
-## Project layout
+## Data model
 
-```
-reddit_search/
-  reddit_client.py   # GET-only Reddit client: public JSON + optional OAuth, retries
-  discovery.py       # find subreddits, search threads, scrape comments
-  ranking.py         # blend relevance + community score
-  text_utils.py      # keyword extraction + relevance (no heavy NLP deps)
-  synthesis.py       # Claude answer + extractive fallback (direct backend)
-  web_backend.py     # Claude Reddit-restricted web search (web backend)
-  engine.py          # orchestrates the whole pipeline
-  cli.py             # argparse front-end + output formatting
-  models.py          # Subreddit / Post / Comment dataclasses
-tests/
-  test_pipeline.py     # offline tests over realistic Reddit-shaped JSON
-  test_web_backend.py  # web-search parsing + auto-fallback tests
-redditsearch.py      # convenience entry point
-```
+`Item`: `id, imagePath, category, subcategory, colors[], pattern, fabricGuess,
+formalityScore (1–10), seasons[], notes, needsReview, createdAt`
 
-## Tests
+`Outfit`: `id, occasion, targetFormality, itemIds[], rationale, createdAt`
 
-```bash
-python -m unittest discover -s tests -v
-```
+Category is one of: `shirt, polo, tshirt, sweater, blazer, suit_jacket, chinos,
+trousers, suit_trousers, jeans, shoes, belt, tie, outerwear, accessory`.
 
-## Limitations & ideas
+SQLite has no native enums or arrays, so `category`/`pattern` are validated
+strings (enforced with zod) and list fields (`colors`, `seasons`, `itemIds`)
+are stored as JSON strings and parsed at the boundary.
 
-- Relevance is keyword-based; swapping in embeddings would improve topical
-  precision for paraphrased queries.
-- Only top-level comments are scraped (not deep reply threads).
-- No on-disk caching yet — repeated queries re-hit Reddit.
-- Could add time-window filtering (`--recent`) and per-subreddit weighting.
+## Product decisions made along the way
 
-## License
+These were left ambiguous by the spec; the sensible call is noted here.
 
-MIT
+- **Model id `claude-sonnet-4-6`** is used verbatim as specified. If your
+  account uses a different id, change the single `MODEL` constant in
+  `src/lib/anthropic.ts`.
+- **Upload creates the item immediately** (with AI tags), and the `/add`
+  screen then lets you correct and save. Abandoning the screen still keeps the
+  AI-tagged item — nothing is lost.
+- **"Layers may be +1"** is read as layers being allowed up to two steps above
+  target (base items stay within ±1), so a dressy blazer can lift a look.
+- **Formality bands** used for badges/filters: casual (1–4), smart casual
+  (5–6), business casual (7–8), business formal (9–10).
+- **`formalityScore = 0`** marks an untagged item; those are excluded from
+  outfit generation until tagged.
+- **Rationales are generated deterministically** (no extra AI call) for speed
+  and reliability; the AI layer is used only for occasion → formality.
+- **Belt and tie are added automatically** when one matches the shoes / fits
+  the pattern budget; a tie is only added for business-formal targets (≥8).
+
+## Out of scope (v1)
+
+No auth, wear logging, gap-analysis shopping links, trip packing, or social
+features.
