@@ -1,0 +1,76 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { saveAndResize } from "@/lib/images";
+import { tagItem } from "@/lib/anthropic";
+import { serializeItem } from "@/lib/item";
+
+export const runtime = "nodejs";
+
+// GET /api/items — list the whole wardrobe, newest first.
+export async function GET() {
+  const rows = await prisma.item.findMany({ orderBy: { createdAt: "desc" } });
+  return NextResponse.json({ items: rows.map(serializeItem) });
+}
+
+// POST /api/items — upload an image, tag it with AI, and store the item.
+// Accepts multipart/form-data with an `image` file field.
+export async function POST(req: NextRequest) {
+  const form = await req.formData();
+  const file = form.get("image");
+
+  if (!(file instanceof File)) {
+    return NextResponse.json(
+      { error: "No image file provided." },
+      { status: 400 }
+    );
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+
+  let saved;
+  try {
+    saved = await saveAndResize(buffer);
+  } catch {
+    return NextResponse.json(
+      { error: "Could not process that image. Try a different photo." },
+      { status: 400 }
+    );
+  }
+
+  const result = await tagItem(saved.base64, saved.mediaType);
+
+  const created = await prisma.item.create({
+    data: result.ok
+      ? {
+          imagePath: saved.imagePath,
+          category: result.tag.category,
+          subcategory: result.tag.subcategory,
+          colors: JSON.stringify(result.tag.colors),
+          pattern: result.tag.pattern,
+          fabricGuess: result.tag.fabric_guess,
+          formalityScore: result.tag.formality_score,
+          seasons: JSON.stringify(result.tag.seasons),
+          notes: result.tag.notes,
+          needsReview: false,
+        }
+      : {
+          // Save untagged and flag for manual tagging.
+          imagePath: saved.imagePath,
+          category: "accessory",
+          subcategory: "",
+          colors: "[]",
+          pattern: "solid",
+          fabricGuess: "",
+          formalityScore: 0,
+          seasons: "[]",
+          notes: "",
+          needsReview: true,
+        },
+  });
+
+  return NextResponse.json({
+    item: serializeItem(created),
+    tagged: result.ok,
+    error: result.ok ? undefined : result.error,
+  });
+}
