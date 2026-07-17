@@ -9,9 +9,24 @@ dist/
 venv/
 env/
 
+# Node / Next.js
+node_modules/
+.next/
+next-env.d.ts
+out/
+*.tsbuildinfo
+
 # Environment / secrets
 .env
 *.local
+
+# Prisma / SQLite
+prisma/dev.db
+prisma/dev.db-journal
+
+# Uploaded images (originals are user data, not source)
+public/uploads/*
+!public/uploads/.gitkeep
 
 # Caches / output
 .reddit_cache/

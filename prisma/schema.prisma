@@ -1,0 +1,38 @@
+// Drobe — wardrobe scanner data model.
+// SQLite, single user, local only. No auth.
+// Note: SQLite has no native enums or arrays, so `category` is a validated
+// string (enforced in app code via zod) and list-valued fields (colors,
+// seasons, itemIds) are stored as JSON strings.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Item {
+  id             String   @id @default(uuid())
+  imagePath      String
+  category       String
+  subcategory    String   @default("")
+  colors         String   @default("[]") // JSON array, primary color first
+  pattern        String   @default("solid")
+  fabricGuess    String   @default("")
+  formalityScore Int      @default(0) // 1-10, 0 = untagged/needs manual tagging
+  seasons        String   @default("[]") // JSON array of seasons
+  notes          String   @default("")
+  needsReview    Boolean  @default(false) // true when AI tagging failed
+  createdAt      DateTime @default(now())
+}
+
+model Outfit {
+  id              String   @id @default(uuid())
+  occasion        String
+  targetFormality Int
+  itemIds         String   @default("[]") // JSON array of Item ids
+  rationale       String   @default("")
+  createdAt       DateTime @default(now())
+}
