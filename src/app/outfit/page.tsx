@@ -27,7 +27,6 @@ export default function OutfitPage() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<GenerateResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [savedIdx, setSavedIdx] = useState<Set<number>>(new Set());
 
   async function generate(text: string) {
     const query = text.trim();
@@ -36,7 +35,6 @@ export default function OutfitPage() {
     setLoading(true);
     setError(null);
     setResult(null);
-    setSavedIdx(new Set());
     try {
       const res = await fetch("/api/outfits/generate", {
         method: "POST",
@@ -52,26 +50,6 @@ export default function OutfitPage() {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setLoading(false);
-    }
-  }
-
-  async function saveOutfit(outfit: Outfit, idx: number) {
-    if (!result) return;
-    try {
-      const res = await fetch("/api/outfits", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          occasion: result.occasion,
-          targetFormality: result.target,
-          itemIds: outfit.itemIds,
-          rationale: outfit.rationale,
-        }),
-      });
-      if (!res.ok) throw new Error();
-      setSavedIdx((prev) => new Set(prev).add(idx));
-    } catch {
-      alert("Could not save this outfit.");
     }
   }
 
@@ -156,17 +134,10 @@ export default function OutfitPage() {
                     key={idx}
                     className="rounded-2xl border border-black/10 bg-white p-3"
                   >
-                    <div className="mb-2 flex items-center justify-between">
+                    <div className="mb-2">
                       <span className="text-sm font-semibold">
                         Outfit {idx + 1}
                       </span>
-                      <button
-                        onClick={() => saveOutfit(outfit, idx)}
-                        disabled={savedIdx.has(idx)}
-                        className="rounded-full border border-black/15 px-3 py-1 text-sm font-medium disabled:border-emerald-200 disabled:bg-emerald-50 disabled:text-emerald-700"
-                      >
-                        {savedIdx.has(idx) ? "Saved ✓" : "Save"}
-                      </button>
                     </div>
                     <div className="flex gap-2 overflow-x-auto pb-1">
                       {pieces.map((p) => (

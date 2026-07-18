@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import type { Item } from "@/lib/item";
 import TagEditor, { type TagEditFields } from "@/components/TagEditor";
+import { downscaleToJpeg } from "@/lib/clientImage";
 
 type Stage = "pick" | "preview" | "analyzing" | "result" | "error";
 
@@ -42,8 +43,10 @@ export default function AddPage() {
     setStage("analyzing");
     setErrorMsg(null);
     try {
+      // Downscale in the browser (handles iPhone HEIC + EXIF orientation).
+      const jpeg = await downscaleToJpeg(file);
       const form = new FormData();
-      form.append("image", file);
+      form.append("image", jpeg, "item.jpg");
       const res = await fetch("/api/items", { method: "POST", body: form });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));

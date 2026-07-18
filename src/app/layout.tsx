@@ -5,11 +5,15 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Drobe — wardrobe scanner",
   description: "Scan your clothes and build work-appropriate outfits.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Drobe", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: "#1a1a1a",
 };
 
 export default function RootLayout({

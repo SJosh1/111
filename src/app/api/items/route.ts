@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { saveAndResize } from "@/lib/images";
+import { saveImage } from "@/lib/images";
 import { tagItem } from "@/lib/anthropic";
 import { serializeItem } from "@/lib/item";
 
@@ -27,15 +27,13 @@ export async function POST(req: NextRequest) {
 
   const buffer = Buffer.from(await file.arrayBuffer());
 
-  let saved;
-  try {
-    saved = await saveAndResize(buffer);
-  } catch {
-    return NextResponse.json(
-      { error: "Could not process that image. Try a different photo." },
-      { status: 400 }
-    );
+  // The client already downscaled to a small JPEG; guard against oversized
+  // payloads from anything that bypassed it.
+  if (buffer.byteLength > 8 * 1024 * 1024) {
+    return NextResponse.json({ error: "Image too large." }, { status: 400 });
   }
+
+  const saved = await saveImage(buffer);
 
   // tagItem returns {ok:false} for bad JSON/validation; wrap it so a thrown
   // error (missing key, network, API failure) also degrades to "save flagged"

@@ -27,12 +27,3 @@ model Item {
   needsReview    Boolean  @default(false) // true when AI tagging failed
   createdAt      DateTime @default(now())
 }
-
-model Outfit {
-  id              String   @id @default(uuid())
-  occasion        String
-  targetFormality Int
-  itemIds         String   @default("[]") // JSON array of Item ids
-  rationale       String   @default("")
-  createdAt       DateTime @default(now())
-}
